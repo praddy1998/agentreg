@@ -1,0 +1,8 @@
+duration	parse_duration in textkit/duration.py crashes on seconds like "45s". Fix it.
+slug	slugify("Hello  World!") in textkit/slug.py returns "hello--world-". It should return "hello-world". Fix it.
+chunks	chunk([1, 2, 3, 4, 5], 2) in textkit/chunks.py drops the 5. The last partial chunk should be kept. Fix it.
+stats	median([1, 2, 3, 4]) in textkit/stats.py returns 3. It should return 2.5. Fix it.
+roman	to_roman(4) in textkit/roman.py returns "IIII". It should return "IV" (subtractive notation). Fix it.
+dates	is_leap(1900) in textkit/dates.py returns True, but 1900 was not a leap year. Fix it.
+intervals	merge([(5, 7), (1, 3), (2, 4)]) in textkit/intervals.py returns the wrong result. It should return [(1, 4), (5, 7)]. Fix it.
+words	word_count('Hi, hi!') in textkit/words.py returns two different words. It should return {'hi': 2}. Fix it.

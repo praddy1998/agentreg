@@ -1,0 +1,29 @@
+# Copy to .github/workflows/agentreg.yml in the repo whose agent setup you want to guard.
+# Needs: cases/*.json committed in that repo (`agentreg.py record ...`), and a CLAUDE_CODE_OAUTH_TOKEN secret
+# (create it locally with `claude setup-token`; never commit the token).
+name: agentreg
+on:
+  pull_request:
+    paths: ["CLAUDE.md", "AGENTS.md", "GEMINI.md", ".claude/**"]
+
+permissions:
+  contents: read
+  pull-requests: write # the report comment
+
+jobs:
+  regress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # PR's .claude/ hooks run during replay with the token in env: only same-repo PRs (forks get no secrets anyway)
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # replay needs old commits for its worktrees, and the base branch's setup
+      - run: npm install -g @anthropic-ai/claude-code
+      - uses: praddy1998/agentreg@main
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        with:
+          runs: 3
+          # agent: gemini   # with `npm install -g @google/gemini-cli` above and GEMINI_API_KEY in env
