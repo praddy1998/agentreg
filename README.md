@@ -69,6 +69,8 @@ This repo's own tests run on every push ([.github/workflows/test.yml](.github/wo
 
 GitHub Action ([action.yml](action.yml)): on a PR that changes the agent setup (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.claude/`), it replays every committed case twice, with the base branch's setup (`base`) and the PR's (`pr`). It posts the report as one PR comment, updated on each push, and fails the check on a regression. Copy [examples/agentreg.yml](examples/agentreg.yml) to `.github/workflows/`; it needs a `CLAUDE_CODE_OAUTH_TOKEN` secret from `claude setup-token`. Inputs: `cases`, `setup-paths`, `agent`, `model`, `runs`, `judge` (default `none`: the checks are the gate), `comment`.
 
+Live example: [agentreg-demo PR #1](https://github.com/praddy1998/agentreg-demo/pull/1) drops a `CLAUDE.md` rule and the check fails (stub agent, no tokens).
+
 The same flow runs locally, without GitHub: `BASE_REF=main sh ci.sh` from your repo root.
 
 ## Safety
