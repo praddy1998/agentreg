@@ -45,6 +45,7 @@ python3 agentreg.py judge runs/<session>-codex.json --judge codex
 - Codex runs `codex exec --json --ephemeral` with `-s workspace-write`: it can edit and run shell commands inside Codex's sandbox. There is no "edit only" mode, so `--sandbox` and `--permission-mode` apply to Claude only.
 - Codex reports tokens, not dollars: its runs show no cost in the report (token usage is in the run file).
 - `record` and `list` read Claude Code sessions only, for now.
+- Rate limits: a run that fails with a rate-limit error (429, quota) is replayed again in a fresh worktree, up to 3 times, `AGENTREG_RETRY_WAIT` seconds apart (default 60). A daily-quota error is not retried.
 - Codex with a free local model or another provider: set `AGENTREG_CODEX_ARGS`, e.g. `"--oss --local-provider ollama"` with `--model gpt-oss:20b`, or `"-p <profile>"` for a provider in your Codex config. The flags are saved in each run file.
 - For diffs you didn't write (CI on PRs), judge with Claude: it runs with no tools. The Codex and Gemini judges run read-only but can still read local files.
 
