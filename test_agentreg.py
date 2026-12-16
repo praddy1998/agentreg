@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).parent
+os.environ["AGENTREG_RETRY_WAIT"] = "0"  # fakes that print "quota" are retried: do not wait
 FAKE = """#!/bin/sh
 # fake claude: as agent, writes a file; as judge (no tools), returns a verdict
 # (score 7 only if the judge prompt carries the check result, so dropping it fails the test)
@@ -51,6 +52,9 @@ FAKE_GEMINI = """#!/bin/sh
 mode=""; prev=""
 for a in "$@"; do [ "$prev" = "--approval-mode" ] && mode="$a"; prev="$a"; done
 echo "Loaded cached credentials."
+case "$*" in *"FLAKY"*) n=$(cat "$FLAKY_FILE" 2>/dev/null || echo 0); echo $((n + 1)) > "$FLAKY_FILE"
+  [ "$n" = 0 ] && { echo '{"error": {"message": "429 RESOURCE_EXHAUSTED per minute"}}' >&2; exit 1; } ;;
+  *"DAILY"*) echo x >> "$FLAKY_FILE"; echo '{"error": {"message": "exhausted your daily quota"}}' >&2; exit 1 ;; esac
 case "$*" in *"BREAK"*) echo 'log line' >&2; echo '{"session_id": "s", "error": {"type": "Error", "message": "quota exceeded", "code": 1}}' >&2; exit 1 ;; esac
 if [ "$mode" = "plan" ]; then
   echo '{"session_id": "s", "response": "Verdict: {\\"score\\": 7, \\"reason\\": \\"gemini judge\\"}", "stats": {}}'
@@ -270,7 +274,8 @@ class EndToEnd(unittest.TestCase):
             cli(t, FAKE, "record", str(make_session(t)), "--check", "test -f out.txt")
             (t / "gemini").write_text(FAKE_GEMINI)
             (t / "gemini").chmod(0o755)
-            env = {**os.environ, "AGENTREG_GEMINI_BIN": str(t / "gemini")}
+            env = {**os.environ, "AGENTREG_GEMINI_BIN": str(t / "gemini"),
+                   "FLAKY_FILE": str(t / "calls")}
             run = lambda *a: subprocess.run(["python3", str(HERE / "agentreg.py"), *a], cwd=t, env=env,
                                             capture_output=True, text=True)
             r = run("replay", "cases/s.json", "--agent", "gemini", "--setup", "echo 'be strict' > GEMINI.md")
@@ -292,6 +297,15 @@ class EndToEnd(unittest.TestCase):
             r = run("replay", "cases/b.json", "--agent", "gemini")
             self.assertEqual(r.returncode, 1)
             self.assertIn("quota exceeded", r.stderr)
+
+            # rate limited once: retried in a fresh worktree and passes; daily quota: no retry
+            for prompt, code, calls in (("FLAKY", 0, "2"), ("DAILY", 1, "x")):
+                (t / "calls").unlink(missing_ok=True)
+                case["prompt"] = prompt
+                (t / "cases/f.json").write_text(json.dumps(case))
+                r = run("replay", "cases/f.json", "--agent", "gemini")
+                self.assertEqual(r.returncode, code, r.stderr)
+                self.assertEqual((t / "calls").read_text().strip(), calls)
 
     def test_record_replay_judge(self):
         with tempfile.TemporaryDirectory() as t:

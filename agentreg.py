@@ -365,7 +365,24 @@ def cmd_replay(a):
     if a.out and a.runs > 1:
         raise SystemExit("-o works with --runs 1 only")
     outs = [Path(a.out or f"{stem}.json")] if a.runs == 1 else [Path(f"{stem}-r{i}.json") for i in range(1, a.runs + 1)]
-    return max(replay_once(case, a, out) for out in outs)
+    return max(replay_retry(case, a, out) for out in outs)
+
+
+RATE_LIMITED = re.compile(r"\b429\b|RESOURCE_EXHAUSTED|rate.?limit|quota", re.I)
+DAILY = re.compile(r"daily|PerDay", re.I)  # waiting minutes will not help: the quota resets once a day
+
+
+def replay_retry(case, a, out, tries=4):
+    """Re-run a replay the API rate-limited (a fresh worktree each time), waiting a minute between tries."""
+    wait = float(os.environ.get("AGENTREG_RETRY_WAIT", 60))
+    for i in range(tries):
+        code = replay_once(case, a, out)
+        agent = json.loads(out.read_text())["agent"]
+        msg = " ".join(str(x) for x in (agent.get("error"), (agent.get("result") or {}).get("result"), agent.get("stderr")))
+        if code == 0 or i == tries - 1 or not RATE_LIMITED.search(msg) or DAILY.search(msg):
+            return code
+        print(f"rate limited, retry {i + 1}/{tries - 1} in {wait:g}s", file=sys.stderr)
+        time.sleep(wait)
 
 
 def parse_verdict(text):
