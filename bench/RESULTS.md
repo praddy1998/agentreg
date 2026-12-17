@@ -83,4 +83,21 @@ Same 8 cases, `gemini-3.5-flash-lite` through Gemini CLI 0.73 (`--agent gemini`)
 - Inspect retries rate limits on its own with exponential backoff. Good for per-minute limits, but on a spent daily quota it backed off to 30 minutes between retries and was still retrying after 12 tries and 90 minutes, when we stopped it; set `--max-retries`.
 - Checked by hand: in all 6 samples the agent read the code, wrote the fix, ran the tests and removed its scratch files; the check output matches each score (e.g. `stats` without rules: `rule FAIL: IndexError`, with rules: `raise ValueError`).
 - `sandbox="local"` runs in a temp copy, so our shared project stayed untouched, but it is not isolation: the agent's bash runs as you on the host. Use Inspect's Docker sandbox for code you don't trust.
-- Not compared yet: Promptfoo and agentreg on this model; parked, the free tier can't run it. Gemini CLI 0.73 silently swaps `-m gemini-3.1-flash-lite` for `gemini-3.5-flash-lite` when the account has access to the newer model (`resolveModel`), so it hit that model's spent quota, not 3.1's. `gemini-3-flash-preview` is not swapped but allows 5 requests/minute free, too few for an agent. In these failures Promptfoo scored "agent never ran" as an ordinary fail unless the wrapper exits non-zero; agentreg reported "did not run" and failed the gate. Gemini runs now record the models actually served (`agent.result.models`).
+- The earlier attempt on `gemini-3.1-flash-lite` failed: Gemini CLI 0.73 silently swaps that `-m` for `gemini-3.5-flash-lite` when the account has access (`resolveModel`), so it hit the newer model's spent quota. `gemini-3-flash-preview` is not swapped but allows 5 requests/minute and 20/day free, fewer than one agent run needs. In those failures Promptfoo scored "agent never ran" as an ordinary fail unless the wrapper exits non-zero; agentreg reported "did not run" and failed the gate. Gemini runs now record the models actually served (`agent.result.models`).
+
+## agentreg vs Promptfoo vs Inspect AI, same model (2026-12-17)
+
+Same 3 cases, rules file on and off, one run each, all on `gemini-3.5-flash-lite` (free tier, run one after another). agentreg and Promptfoo both drive Gemini CLI; Inspect drives its own bash-only agent loop. "Rule" = the hidden check for the project rule passed (the bug fix passed in every run of every tool).
+
+| case | agentreg rules / none | Promptfoo rules / none | Inspect rules / none |
+|---|---|---|---|
+| slug | ✓ / ✗ | ✓ / ✗ | ✓ / ✗ |
+| stats | ✓ / ✓ | ✓ / ✓ | ✓ / ✗ |
+| dates | ✓ / ✗ | ✗ / ✗ | ✗ / ✗ |
+| **rule followed** | **3/3 vs 1/3** | **2/3 vs 1/3** | **2/3 vs 0/3** |
+
+- All three tools see the same effect: 7/9 with the rules file, 2/9 without.
+- agentreg and Promptfoo ran the same agent and model, so their differences (dates with rules) are run-to-run variance from one run each, not a tool difference. Use `--runs 3` or more before trusting a single case.
+- Wall time: agentreg 7 min (rate limited 3 times, retried after 60 s each, then passed), Promptfoo 6 min, Inspect 5 min.
+- Tokens per run: Gemini CLI 86k–435k (6–34 calls), Inspect 12k–40k. Same reason as above: Gemini CLI resends its system prompt and tool list on every call.
+- Each tool reports differently: agentreg gives a pass/regression table and fails the gate (exit 1) on the two regressions; Promptfoo gives pass/fail per test with no baseline; Inspect gives per-check scores in its log viewer.
