@@ -98,6 +98,6 @@ Same 3 cases, rules file on and off, one run each, all on `gemini-3.5-flash-lite
 
 - All three tools see the same effect: 7/9 with the rules file, 2/9 without.
 - agentreg and Promptfoo ran the same agent and model, so their differences (dates with rules) are run-to-run variance from one run each, not a tool difference. Use `--runs 3` or more before trusting a single case.
-- Wall time: agentreg 7 min (rate limited 3 times, retried after 60 s each, then passed), Promptfoo 6 min, Inspect 5 min.
+- Wall time: agentreg 7 min (rate limited twice on one run, retried after 60 s each, then passed), Promptfoo 6 min, Inspect 5 min.
 - Tokens per run: Gemini CLI 86k–435k (6–34 calls), Inspect 12k–40k. Same reason as above: Gemini CLI resends its system prompt and tool list on every call.
 - Each tool reports differently: agentreg gives a pass/regression table and fails the gate (exit 1) on the two regressions; Promptfoo gives pass/fail per test with no baseline; Inspect gives per-check scores in its log viewer.
