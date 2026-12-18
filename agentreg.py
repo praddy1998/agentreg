@@ -546,14 +546,25 @@ def cmd_report(a):
 
 
 def cmd_list(a):
+    """Only sessions `record` can use: cwd is still a git repo. Forks and resumes repeat the first prompt: shown once."""
     files = sorted(Path(a.root).expanduser().glob("*/*.jsonl"), key=lambda f: f.stat().st_mtime, reverse=True)
-    for f in files[:a.limit]:
+    seen, is_repo, shown = set(), {}, 0
+    for f in files:
+        if shown >= a.limit:
+            break
         try:
             info = first_prompt(f)
         except SystemExit:
             continue
-        prompt = " ".join(info["prompt"].split())[:90]
-        print(f"{(info['timestamp'] or '')[:16]}  {f}\n    cwd: {info['cwd']}\n    {prompt}")
+        cwd, prompt = info["cwd"], " ".join(info["prompt"].split())[:90]
+        if cwd not in is_repo:
+            is_repo[cwd] = bool(cwd) and Path(cwd).is_dir() and sh(
+                ["git", "rev-parse", "--verify", "-q", "HEAD"], cwd=cwd, check=False).returncode == 0
+        if not is_repo[cwd] or (cwd, prompt) in seen:
+            continue
+        seen.add((cwd, prompt))
+        shown += 1
+        print(f"{(info['timestamp'] or '')[:16]}  {f}\n    cwd: {cwd}\n    {prompt}")
 
 
 def main(argv=None):

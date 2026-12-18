@@ -365,7 +365,11 @@ class EndToEnd(unittest.TestCase):
             root = t / "projects" / "p"
             root.mkdir(parents=True)
             (root / "s.jsonl").write_text(session.read_text())
-            self.assertIn("create out.txt", run("list", "--root", str(t / "projects")))
+            (root / "fork.jsonl").write_text(session.read_text())  # a fork repeats the first prompt: listed once
+            (root / "chat.jsonl").write_text(session.read_text().replace(str(repo), str(t / "gone")))  # no repo
+            out = run("list", "--root", str(t / "projects"))
+            self.assertEqual(out.count("create out.txt"), 1, out)
+            self.assertNotIn("gone", out)
 
 
 if __name__ == "__main__":
