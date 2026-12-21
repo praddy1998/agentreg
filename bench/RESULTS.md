@@ -101,3 +101,25 @@ Same 3 cases, rules file on and off, one run each, all on `gemini-3.5-flash-lite
 - Wall time: agentreg 7 min (rate limited twice on one run, retried after 60 s each, then passed), Promptfoo 6 min, Inspect 5 min.
 - Tokens per run: Gemini CLI 86k–435k (6–34 calls), Inspect 12k–40k. Same reason as above: Gemini CLI resends its system prompt and tool list on every call.
 - Each tool reports differently: agentreg gives a pass/regression table and fails the gate (exit 1) on the two regressions; Promptfoo gives pass/fail per test with no baseline; Inspect gives per-check scores in its log viewer.
+
+## Real sessions on a real repo, 4 kinds of rules (2026-12-21)
+
+3 real Claude Code sessions on [tinyllm-mlops](https://github.com/praddy1998/tinyllm-mlops) (a small LLM-serving project), recorded with `agentreg record` and replayed with Gemini 3.5 Flash-Lite, 3 runs with the repo's `CLAUDE.md` (copied to `GEMINI.md`) and 3 without. The repo had no logging, no changelog and no type hints, so none of these rules can be picked up from the existing code. Hidden checks score the task and each rule separately.
+
+- **blank**: reject whitespace-only prompts.
+- **limits**: add a public `describe_limits()`.
+- **bump**: raise the prompt cap from 4096 to 8192.
+
+| rule | with rules file | without |
+|---|---|---|
+| log every rejected request (blank) | 3/3 | 0/3 |
+| changelog line under `## Unreleased` (limits, bump) | 6/6 | 0/5 |
+| type hints on new public functions (limits) | 3/3 | 0/3 |
+| tests for every change (limits, bump) | 6/6 | 3/5 |
+| task done, repo tests pass (all) | 9/9 | 7/8 |
+
+- Every rule that differs from what agents do by default was followed only with the rules file. "Add tests" was followed anyway for a new function (3/3), never for a changed constant (0/2).
+- One run without rules wrote a test that used `MAX_NEW_TOKENS` without importing it, breaking the test suite.
+- One "without" run of bump never ran (free-tier daily quota): agentreg reported it as "did not run", so it is left out of the counts.
+- The Claude Code sessions that the cases come from passed every check ($0.17–0.29 each).
+- `agentreg report --baseline rules` flagged all three cases, exit 1.
