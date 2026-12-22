@@ -528,10 +528,11 @@ def cmd_judge(a):
 
 
 def summary(runs):
-    """Aggregate one case+label: how many ran, check pass rate, mean judge score, mean cost."""
+    """Aggregate one case+label: how many ran, check pass rate, mean judge score, mean cost.
+    Only finished runs are scored: an agent cut off by a quota or timeout says nothing about the setup."""
     ran = [r for r in runs if r["agent"].get("exit") == 0]
-    checks = [r["check"]["exit"] == 0 for r in runs if r.get("check")]
-    scores = [r["verdict"]["score"] for r in runs if isinstance((r.get("verdict") or {}).get("score"), (int, float))]
+    checks = [r["check"]["exit"] == 0 for r in ran if r.get("check")]
+    scores = [r["verdict"]["score"] for r in ran if isinstance((r.get("verdict") or {}).get("score"), (int, float))]
     costs = [r["metrics"]["total_cost_usd"] for r in runs if (r.get("metrics") or {}).get("total_cost_usd")]
     mean = lambda xs: sum(xs) / len(xs) if xs else None
     return {"n": len(runs), "ran": len(ran), "pass": mean(checks), "passes": sum(checks),

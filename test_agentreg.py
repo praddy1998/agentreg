@@ -118,6 +118,12 @@ class Units(unittest.TestCase):
         self.assertIn("error", agentreg.parse_verdict("no json here {}"))
 
 
+    def test_summary_scores_only_finished_runs(self):
+        from agentreg import cell, summary
+        run = lambda agent, check: {"agent": {"exit": agent}, "check": {"exit": check}}
+        self.assertEqual(cell(summary([run(0, 1), run(173, 0), run(None, 0)])), "ran 1/3 · pass 0/1")
+        self.assertEqual(cell(summary([run(173, 0)])), "no run")
+
     def test_guard_blocks_real_systems_allows_local(self):
         from agentreg import blocked_reason
         bash = lambda c: blocked_reason("Bash", {"command": c})
