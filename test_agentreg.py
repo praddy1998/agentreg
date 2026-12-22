@@ -390,6 +390,46 @@ exit 0
 """
 
 
+class Mine(unittest.TestCase):
+    def test_keeps_only_commits_whose_tests_fail_before_and_pass_after(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            repo = t / "repo"
+            (repo / "tests").mkdir(parents=True)
+            git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=repo,
+                                            check=True, capture_output=True, text=True)
+
+            def commit(msg, **files):
+                for name, text in files.items():
+                    (repo / {"code": "calc.py", "test": "tests/test calc.py", "doc": "README.md"}[name]).write_text(text)
+                git("add", "-A")
+                git("commit", "-qm", msg)
+                return git("rev-parse", "HEAD").stdout.strip()
+
+            git("init", "-q")
+            bad, good = "def add(a, b): return a - b\n", "def add(a, b): return a + b\n"
+            tst = "import sys; sys.path.insert(0, '.')\nfrom calc import add\nassert add(2, 2) == %s\n"
+            parent = commit("start", code=bad, test=tst % 0)
+            fix = commit("Fix add\n\nIt subtracts.\n\nCo-Authored-By: X <x@x>", code=good, test=tst % 4)
+            commit("docs and tests only", doc="hi", test=tst % 4 + "# more\n")
+            commit("refactor: tests passed before too", code=good + "# tidy\n", test=tst % 4 + "# even more\n")
+            commit("broken on arrival", code=bad, test=tst % 5)
+            commit("repair, no tests", code=good)
+
+            r = cli(t, FAKE, "mine", "--repo", "repo", "--test", "python3 'tests/test calc.py'")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual([p.name for p in (t / "cases").iterdir()], [f"repo-{fix[:7]}.json"], r.stderr)
+            case = json.loads((t / f"cases/repo-{fix[:7]}.json").read_text())
+            self.assertEqual((case["prompt"], case["commit"]), ("Fix add\n\nIt subtracts.", parent))
+            self.assertEqual(git("worktree", "list").stdout.count("\n"), 1)
+
+            # the case replays: an agent that does not fix calc.py fails the check, one that does passes
+            for label, code, setup in (("lazy", 1, "true"), ("fixed", 0, "echo 'def add(a, b): return a + b' > calc.py")):
+                cli(t, FAKE, "replay", f"cases/repo-{fix[:7]}.json", "--label", label, "--setup", setup)
+                run = json.loads((t / f"runs/repo-{fix[:7]}-{label}.json").read_text())
+                self.assertEqual(run["check"]["exit"], code, run["check"])
+
+
 class CI(unittest.TestCase):
     def test_ci_sh_flags_pr_that_drops_rule_and_comments(self):
         with tempfile.TemporaryDirectory() as d:

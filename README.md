@@ -1,10 +1,27 @@
 # agentreg
 
-Regression tests for your Claude Code setup. Did changing `CLAUDE.md`, a skill, a hook or the model make your agent worse? Replay real past sessions under both setups and find out.
+Regression tests for your Claude Code setup. Did changing `CLAUDE.md`, a skill, a hook or the model make your agent worse? Replay real past work under both setups and find out: commits from your git history, or recorded sessions.
 
 Python 3.9+, standard library only. Needs `git` and a coding agent CLI: `claude` (default), `codex` or `gemini`. Design: [ARCHITECTURE.md](ARCHITECTURE.md). Choices and alternatives to try: [DECISIONS.md](DECISIONS.md).
 
-## Flow
+## Quick start: cases from your git history
+
+No session logs and no hand-written checks. `mine` looks for past commits that changed both code and tests. The commit message becomes the prompt, the parent commit the starting point, and the commit's tests the hidden check.
+
+```bash
+cd your-repo
+python3 path/to/agentreg.py mine --test "pytest -q"
+python3 path/to/agentreg.py replay cases/<repo>-<sha>.json --label base --runs 3
+python3 path/to/agentreg.py replay cases/<repo>-<sha>.json --label no-rules --setup "rm CLAUDE.md" --runs 3
+python3 path/to/agentreg.py report runs/*.json --baseline base
+```
+
+- A commit is kept only if its tests fail on the parent and pass on the commit. Both runs use your current environment, so old commits with other dependencies drop out.
+- Read the prompts before you replay. A vague message ("fix bug") makes an unfair case: edit `prompt` in the case file or delete it. `mine` warns when the tests use names the commit added.
+- `--test` runs your repo's code, and so does every check. Use it on repos you trust.
+- The original fix is still in the repo's git objects, so an agent with a shell could look it up.
+
+## Flow: cases from recorded sessions
 
 ```bash
 # 1. Find a good session: small, concrete task in a git repo

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """agentreg: regression tests for Claude Code setups.
 
+mine    - turn past commits that changed code and tests into cases, no session needed
 record  - turn a recorded Claude Code session (JSONL) into a replayable case
 replay  - rerun a case headless in a fresh git worktree at the original commit
 judge   - score one run, or compare two runs, with an LLM judge
@@ -94,6 +95,63 @@ def cmd_record(a):
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(case, indent=2))
     print(out)
+
+
+TEST_FILE = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]*$|[^/](_test|_spec|\.test|\.spec)\.[^/.]+$")
+NOT_CODE = re.compile(r"\.(md|rst|txt|lock|json|ya?ml|toml|cfg|ini)$|(^|/)(\.[^/]+|LICENSE|Makefile)$", re.I)
+TRAILER = re.compile(r"^[a-z-]+-by: .*$", re.M | re.I)
+MISSING_NAME = re.compile(r"ImportError|ModuleNotFoundError|AttributeError|NameError|Cannot find|is not a function|undefined")
+
+
+def cmd_mine(a):
+    """Commit -> case: prompt = commit message, start = parent commit, check = that commit's tests.
+    Kept only if the tests fail on the parent and pass on the commit."""
+    top = sh(["git", "rev-parse", "--show-toplevel"], cwd=a.repo, check=False)
+    if top.returncode != 0:
+        raise SystemExit(f"{a.repo} is not a git repo")
+    repo = top.stdout.strip()
+    # one parent only: skips merges and the root commit
+    shas = sh(["git", "rev-list", "--min-parents=1", "--max-parents=1", f"--max-count={a.scan}", "HEAD"], cwd=repo).stdout.split()
+    kept = 0
+    for sha in shas:
+        if kept >= a.limit:
+            break
+        out = sh(["git", "show", "--format=", "--name-status", "--no-renames", "-z", sha], cwd=repo).stdout.split("\0")
+        changes = list(zip(out[1::2], out[::2]))  # (path, status)
+        tests = [f for f, st in changes if TEST_FILE.search(f)]
+        code = [f for f, _ in changes if not TEST_FILE.search(f) and not NOT_CODE.search(f)]
+        # a deleted test would still run in the replay, where the agent starts from the parent
+        if not tests or not code or any(st == "D" for f, st in changes if f in tests):
+            continue
+        msg = sh(["git", "show", "-s", "--format=%B", sha], cwd=repo).stdout
+        prompt = TRAILER.sub("", msg).strip()
+        # shortcut: the fix is reachable in the repo's git objects, so an agent with a shell could look it up;
+        # replay from a clone cut at the parent if runs ever show that
+        check = f"git checkout -q {sha} -- {' '.join(map(shlex.quote, tests))} && {a.test}"
+        print(f"{sha[:7]} {prompt.splitlines()[0][:70] if prompt else ''}", file=sys.stderr)
+        parent = sh(["git", "rev-parse", f"{sha}^"], cwd=repo).stdout.strip()
+        tmp, wt = add_worktree(repo, parent)
+        try:
+            before = step(check, wt, a.timeout)
+            sh(["git", "checkout", "-q", "--force", "--detach", sha], cwd=wt)
+            after = step(a.test, wt, a.timeout)
+        finally:
+            sh(["git", "worktree", "remove", "--force", str(wt)], cwd=repo, check=False)
+            shutil.rmtree(tmp, ignore_errors=True)
+        if not prompt or after["exit"] != 0 or before["exit"] in (0, None):
+            why = ("empty commit message" if not prompt else "tests do not pass on the commit" if after["exit"] != 0
+                   else "tests time out before the commit" if before["exit"] is None else "tests already pass before the commit")
+            print(f"  skipped: {why}", file=sys.stderr)
+            continue
+        if MISSING_NAME.search(before["output"]):
+            print("  check the prompt: the tests use names the commit added, does the message mention them?", file=sys.stderr)
+        path = Path(a.out) / f"{Path(repo).name}-{sha[:7]}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"prompt": prompt, "repo": repo, "commit": parent, "check": check, "source": sha}, indent=2))
+        print(path)
+        kept += 1
+    print(f"{kept} case(s) from {len(shas)} commit(s) scanned", file=sys.stderr)
+    return 0 if kept else 1
 
 
 # Claude Code's own sandbox: shell allowed inside the worktree, writes elsewhere and escapes blocked.
@@ -571,6 +629,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="agentreg", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(required=True)
+    m = sub.add_parser("mine", help="past commits with tests -> cases")
+    m.add_argument("--test", required=True, help="command that runs the repo's tests from its root, e.g. 'pytest -q'")
+    m.add_argument("--repo", default=".")
+    m.add_argument("--limit", type=int, default=10, help="stop after this many cases")
+    m.add_argument("--scan", type=int, default=200, help="look at this many recent commits")
+    m.add_argument("--timeout", type=int, default=900, help="seconds per test run")
+    m.add_argument("-o", "--out", default="cases", help="folder for the case files")
+    m.set_defaults(fn=cmd_mine)
     r = sub.add_parser("record", help="session JSONL -> case")
     r.add_argument("session")
     r.add_argument("--repo", help="git repo (default: session cwd)")

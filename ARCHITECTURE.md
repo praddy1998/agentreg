@@ -36,6 +36,7 @@ Answer one question on every change to an agent setup (`CLAUDE.md`, skills, hook
 |---|---|---|
 | Session parser | `first_prompt` | Skips tool results, sidechains, `<system-reminder>` blocks, bad lines |
 | Commit finder | `cmd_record` | Logs have no commit hash: `git rev-list -1 --before=<ts> HEAD` |
+| Case miner | `cmd_mine` | Commit with code and tests: message = prompt, parent = start, its tests = check. Kept only if they fail before and pass after |
 | Sandbox | `add_worktree`, `replay_once` | Git worktree, detached, unique name, retried on lock races. Not a container: agent shares host network and home dir |
 | Agent adapters | `call_claude`, `call_codex`, `call_gemini` | Build the CLI call, normalise output to {exit, result text, is_error, turns, cost or usage}. Used by replay and judge |
 | Agent runner | `replay_once` | `claude -p`, `--permission-mode acceptEdits` by default: edits yes, shell no. `--sandbox`: shell inside Claude Code's sandbox. `--runs N` repeats |
