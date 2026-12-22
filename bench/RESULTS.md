@@ -121,5 +121,5 @@ Same 3 cases, rules file on and off, one run each, all on `gemini-3.5-flash-lite
 - Every rule that differs from what agents do by default was followed only with the rules file. "Add tests" was followed anyway for a new function (3/3), never for a changed constant (0/2).
 - One run without rules wrote a test that used `MAX_NEW_TOKENS` without importing it, breaking the test suite.
 - One "without" run of bump never ran (free-tier daily quota): agentreg reported it as "did not run", so it is left out of the counts.
-- The Claude Code sessions that the cases come from passed every check ($0.17–0.29 each).
+- The Claude Code sessions that the cases come from passed every check. limits and bump cost $0.17 each; the cost of blank was not captured.
 - `agentreg report --baseline rules` flagged all three cases, exit 1.
