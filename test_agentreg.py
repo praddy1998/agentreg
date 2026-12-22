@@ -422,7 +422,9 @@ class Mine(unittest.TestCase):
             commit("broken on arrival", code=bad, test=tst % 5)
             commit("repair, no tests", code=good)
 
-            r = cli(t, FAKE, "mine", "--repo", "repo", "--test", "python3 'tests/test calc.py'")
+            # same mtime and size before and after the fix: a reused folder would run the stale calc.pyc
+            r = cli(t, FAKE, "mine", "--repo", "repo",
+                    "--test", "touch -t 202001010000 calc.py && python3 'tests/test calc.py'")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual([p.name for p in (t / "cases").iterdir()], [f"repo-{fix[:7]}.json"], r.stderr)
             case = json.loads((t / f"cases/repo-{fix[:7]}.json").read_text())

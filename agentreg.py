@@ -130,14 +130,15 @@ def cmd_mine(a):
         check = f"git checkout -q {sha} -- {' '.join(map(shlex.quote, tests))} && {a.test}"
         print(f"{sha[:7]} {prompt.splitlines()[0][:70] if prompt else ''}", file=sys.stderr)
         parent = sh(["git", "rev-parse", f"{sha}^"], cwd=repo).stdout.strip()
-        tmp, wt = add_worktree(repo, parent)
-        try:
-            before = step(check, wt, a.timeout)
-            sh(["git", "checkout", "-q", "--force", "--detach", sha], cwd=wt)
-            after = step(a.test, wt, a.timeout)
-        finally:
-            sh(["git", "worktree", "remove", "--force", str(wt)], cwd=repo, check=False)
-            shutil.rmtree(tmp, ignore_errors=True)
+        results = []
+        for commit, cmd in ((parent, check), (sha, a.test)):  # a worktree each: stale build caches would mix the two
+            tmp, wt = add_worktree(repo, commit)
+            try:
+                results.append(step(cmd, wt, a.timeout))
+            finally:
+                sh(["git", "worktree", "remove", "--force", str(wt)], cwd=repo, check=False)
+                shutil.rmtree(tmp, ignore_errors=True)
+        before, after = results
         if not prompt or after["exit"] != 0 or before["exit"] in (0, None):
             why = ("empty commit message" if not prompt else "tests do not pass on the commit" if after["exit"] != 0
                    else "tests time out before the commit" if before["exit"] is None else "tests already pass before the commit")
