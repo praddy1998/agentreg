@@ -4,16 +4,24 @@ Regression tests for your Claude Code setup. Did changing `CLAUDE.md`, a skill, 
 
 Python 3.9+, standard library only. Needs `git` and a coding agent CLI: `claude` (default), `codex` or `gemini`. Design: [ARCHITECTURE.md](ARCHITECTURE.md). Choices and alternatives to try: [DECISIONS.md](DECISIONS.md).
 
+## Install
+
+```bash
+uv tool install git+https://github.com/praddy1998/agentreg
+```
+
+Or `pipx install git+https://github.com/praddy1998/agentreg`. To try it without installing: `uvx --from git+https://github.com/praddy1998/agentreg agentreg --help`. It is one file, so `python3 agentreg.py` from a clone works too.
+
 ## Quick start: cases from your git history
 
 No session logs and no hand-written checks. `mine` looks for past commits that changed both code and tests. The commit message becomes the prompt, the parent commit the starting point, and the commit's tests the hidden check.
 
 ```bash
 cd your-repo
-python3 path/to/agentreg.py mine --test "pytest -q"
-python3 path/to/agentreg.py replay cases/<repo>-<sha>.json --label base --runs 3
-python3 path/to/agentreg.py replay cases/<repo>-<sha>.json --label no-rules --setup "rm CLAUDE.md" --runs 3
-python3 path/to/agentreg.py report runs/*.json --baseline base
+agentreg mine --test "pytest -q"
+agentreg replay cases/<repo>-<sha>.json --label base --runs 3
+agentreg replay cases/<repo>-<sha>.json --label no-rules --setup "rm CLAUDE.md" --runs 3
+agentreg report runs/*.json --baseline base
 ```
 
 - A commit is kept only if its tests fail on the parent and pass on the commit. Both runs use your current environment, so old commits with other dependencies drop out.
@@ -25,27 +33,27 @@ python3 path/to/agentreg.py report runs/*.json --baseline base
 
 ```bash
 # 1. Find a good session: small, concrete task in a git repo
-python3 agentreg.py list
+agentreg list
 
 # 2. Turn it into a case (prompt + repo + commit before the session). --check makes scoring objective.
-python3 agentreg.py record ~/.claude/projects/<project>/<session>.jsonl --check "pytest -q"
+agentreg record ~/.claude/projects/<project>/<session>.jsonl --check "pytest -q"
 
 # 3. Replay under two setups. --setup runs in the worktree before the agent.
-python3 agentreg.py replay cases/<session>.json --label base
-python3 agentreg.py replay cases/<session>.json --label new-claude-md --setup "cp ~/drafts/CLAUDE.md ."
-python3 agentreg.py replay cases/<session>.json --label opus --model claude-opus-5-5
+agentreg replay cases/<session>.json --label base
+agentreg replay cases/<session>.json --label new-claude-md --setup "cp ~/drafts/CLAUDE.md ."
+agentreg replay cases/<session>.json --label opus --model claude-opus-5-5
 # Agents are nondeterministic: repeat runs. --sandbox lets the agent run shell (tests) inside Claude Code's sandbox.
-python3 agentreg.py replay cases/<session>.json --label base-shell --sandbox --runs 3
+agentreg replay cases/<session>.json --label base-shell --sandbox --runs 3
 
 # 4. Judge each run (verdict is saved into the run file), or compare two head to head
-python3 agentreg.py judge runs/<session>-base.json
-python3 agentreg.py judge runs/<session>-base.json runs/<session>-new-claude-md.json
+agentreg judge runs/<session>-base.json
+agentreg judge runs/<session>-base.json runs/<session>-new-claude-md.json
 
 # Fixed a check? Re-score saved diffs without paying for new replays (clears verdicts; re-judge after)
-python3 agentreg.py regrade runs/<session>-*.json
+agentreg regrade runs/<session>-*.json
 
 # 5. Report. Exits 1 if any run did not run, or a variant regressed vs the baseline (check broke, or judge score fell > 2).
-python3 agentreg.py report runs/*.json --baseline base
+agentreg report runs/*.json --baseline base
 ```
 
 ## Agents
@@ -53,8 +61,8 @@ python3 agentreg.py report runs/*.json --baseline base
 Replay and judge work with any of the three CLIs. Mix them freely, e.g. Codex as the agent and Claude as the judge.
 
 ```bash
-python3 agentreg.py replay cases/<session>.json --agent codex --label codex --setup "cp CLAUDE.md AGENTS.md"
-python3 agentreg.py judge runs/<session>-codex.json --judge codex
+agentreg replay cases/<session>.json --agent codex --label codex --setup "cp CLAUDE.md AGENTS.md"
+agentreg judge runs/<session>-codex.json --judge codex
 ```
 
 - Codex reads `AGENTS.md`, Claude Code reads `CLAUDE.md`, Gemini CLI reads `GEMINI.md`. Each run records the rules file its agent reads (falling back to the others), and the judge sees it.
